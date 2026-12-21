@@ -14,9 +14,20 @@ Most grain filters add Gaussian noise in sRGB. Real colour-negative grain works 
 
 This engine models those steps and is calibrated against real Gold 200 scans.
 
+## Run the editor
+
+Double-click `grain-engine.bat` (or the **Grain Engine** desktop shortcut). It starts a local server and opens the editor in your browser at http://127.0.0.1:8765. Close the black window to stop it.
+
+- Drop a photo in, then adjust strength, grain size and colour grain.
+- Drag the split line to compare. Hold `B` to see the original.
+- Judge grain at **Preview resolution: Full size** and **Zoom: 100%**. Smaller previews show finer grain per pixel, as a smaller print would.
+- Export renders at full resolution (JPEG, PNG or TIFF).
+
+The current renderer is a **rough, uncalibrated** model (see the top of `src/grain_engine/render.py`; every guessed number is marked `ASSUMPTION`). Steps 4-9 of the plan replace it with the calibrated engine.
+
 ## Status
 
-Step 1 of 11: repo set up. See [PLAN.md](PLAN.md) for the plan and [docs/research.md](docs/research.md) for sources.
+Step 1 of 11 done (repo). The editor UI and a rough version of step 4 are working. See [PLAN.md](PLAN.md) for the plan and [docs/research.md](docs/research.md) for sources.
 
 ## Layout
 
