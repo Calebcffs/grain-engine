@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+# large reference scans stay out of git
+data/raw/
+*.tif
+*.tiff
+*.dng
