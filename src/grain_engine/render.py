@@ -124,18 +124,13 @@ def grain_sigma(selwyn_g_um: float, pixel_um: float, radius_um: float) -> float:
     return selwyn_g_um / np.sqrt(pixel_um**2 + 4 * np.pi * radius_um**2)
 
 
-def apply_grain(img: np.ndarray, params: GrainParams, frame_long_edge_px: int | None = None) -> np.ndarray:
-    """Add grain to an sRGB float image in [0, 1], shape (H, W, 3).
+def density_grain(densities, params: GrainParams, pixel_um: float):
+    """Grain as density fluctuations, one array per layer (R, G, B order).
 
-    frame_long_edge_px: long edge of the *whole frame* in pixels. Defaults to
-    this image's long edge (i.e. the image is the full frame).
+    densities: per-layer density above base (H, W) arrays, base fog included.
+    Returns a list of delta-density arrays of the same shape.
     """
-    img = np.asarray(img, dtype=np.float32)
-    h, w = img.shape[:2]
-    long_px = frame_long_edge_px or max(h, w)
-    pixel_um = FORMATS_MM[params.film_format] * 1000.0 / long_px
-
-    lin = srgb_to_linear(img)
+    h, w = densities[0].shape
     rng = np.random.default_rng(params.seed)
 
     # Shared component gives the cross-channel correlation a scanner sees
@@ -145,15 +140,14 @@ def apply_grain(img: np.ndarray, params: GrainParams, frame_long_edge_px: int | 
     shared_fast = _unit_field(rng, (h, w), mean_r / pixel_um)
     shared_slow = _unit_field(rng, (h, w), 0.5 * mean_r / pixel_um)
 
-    out = np.empty_like(lin)
-    for c, layer in enumerate(params.layers):
-        d, local_gamma = density_curve(lin[..., c])
+    out = []
+    for d, layer in zip(densities, params.layers):
         # Fast (coarse) layer dominates thin areas, slow (fine) dense areas.
         w_fast = np.clip(1.0 - 0.45 * d, 0.35, 1.0)
         w_slow = np.sqrt(1.0 - w_fast**2)
         # ASSUMPTION: rms granularity of colour negatives is fairly flat over the
         # normal density range, rising slowly with D (measured curve: step 5).
-        density_scale = np.power(d / MID_GREY_D, np.float32(0.15))
+        density_scale = np.power(np.maximum(d, DENSITY_FLOOR) / MID_GREY_D, np.float32(0.15))
 
         r_fast = layer.radius_um * params.size
         r_slow = 0.5 * r_fast
@@ -165,10 +159,29 @@ def apply_grain(img: np.ndarray, params: GrainParams, frame_long_edge_px: int | 
         own_slow = _unit_field(rng, (h, w), r_slow / pixel_um)
         n_fast = np.sqrt(rho) * shared_fast + np.sqrt(1 - rho) * own_fast
         n_slow = np.sqrt(rho) * shared_slow + np.sqrt(1 - rho) * own_slow
+        out.append((density_scale * (w_fast * s_fast * n_fast + w_slow * s_slow * n_slow)).astype(np.float32))
+    return out
 
-        delta_d = density_scale * (w_fast * s_fast * n_fast + w_slow * s_slow * n_slow)
-        out[..., c] = lin[..., c] * np.power(np.float32(10.0), delta_d / local_gamma)
 
+def apply_grain(img: np.ndarray, params: GrainParams, frame_long_edge_px: int | None = None) -> np.ndarray:
+    """Grain only: add grain to an sRGB float image in [0, 1], shape (H, W, 3).
+
+    Uses a generic negative curve to place the grain in density space, then
+    maps it back, leaving colour and tone untouched. film.develop() is the
+    full Gold 200 pipeline.
+
+    frame_long_edge_px: long edge of the *whole frame* in pixels. Defaults to
+    this image's long edge (i.e. the image is the full frame).
+    """
+    img = np.asarray(img, dtype=np.float32)
+    h, w = img.shape[:2]
+    pixel_um = pixel_size_um(params.film_format, frame_long_edge_px or max(h, w))
+    lin = srgb_to_linear(img)
+    curves = [density_curve(lin[..., c]) for c in range(3)]
+    deltas = density_grain([d for d, _ in curves], params, pixel_um)
+    out = np.empty_like(lin)
+    for c, ((_, local_gamma), dd) in enumerate(zip(curves, deltas)):
+        out[..., c] = lin[..., c] * np.power(np.float32(10.0), dd / local_gamma)
     return linear_to_srgb(out).astype(np.float32)
 
 

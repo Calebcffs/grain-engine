@@ -19,7 +19,8 @@ from urllib.parse import unquote
 import numpy as np
 from PIL import Image, ImageOps
 
-from .render import FORMATS_MM, GrainParams, apply_grain, pixel_size_um
+from .film import DevelopParams, develop
+from .render import FORMATS_MM, pixel_size_um
 
 UI_DIR = Path(__file__).parent / "ui"
 HOST, PORT = "127.0.0.1", 8765
@@ -34,6 +35,8 @@ class Session:
         self.full: np.ndarray | None = None
         self.name = "photo"
         self.previews: dict[int, np.ndarray] = {}
+        self.caches: dict[int, dict] = {}   # stage cache per preview size
+        self.render_lock = threading.Lock()  # one render at a time
 
     def load(self, data: bytes, name: str) -> dict:
         im = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
@@ -42,6 +45,7 @@ class Session:
             self.full = arr
             self.name = Path(name).stem or "photo"
             self.previews = {}
+            self.caches = {}
         h, w = arr.shape[:2]
         return {"width": w, "height": h, "name": self.name}
 
@@ -139,16 +143,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(SESSION.load(self._body(), name))
             if self.path in ("/api/render", "/api/export"):
                 req = json.loads(self._body() or b"{}")
-                params = GrainParams.from_dict(req.get("params", {}))
+                params = DevelopParams.from_dict(req.get("params", {}))
                 if SESSION.full is None:
                     return self._error(400, "no photo loaded")
                 full_long = max(SESSION.full.shape[:2])
                 export = self.path == "/api/export"
-                src = SESSION.full if export else SESSION.preview(int(req.get("long_edge", 1600)))
+                long_edge = int(req.get("long_edge", 1600))
+                src = SESSION.full if export else SESSION.preview(long_edge)
+                cache = None if export else SESSION.caches.setdefault(long_edge, {})
                 t = time.perf_counter()
                 # Preview is rendered as the whole frame at its own resolution:
                 # same film, coarser pixels (resolution independent).
-                out = apply_grain(src, params)
+                with SESSION.render_lock:
+                    out = develop(src, params, cache=cache)
                 ms = round((time.perf_counter() - t) * 1000)
                 fmt = req.get("format", "jpeg") if export else "jpeg"
                 if fmt not in CONTENT_TYPES:
@@ -157,11 +164,11 @@ class Handler(BaseHTTPRequestHandler):
                 ext = {"jpeg": "jpg"}.get(fmt, fmt)
                 headers = {
                     "X-Render-Ms": str(ms),
-                    "X-Pixel-Um": f"{pixel_size_um(params.film_format, max(src.shape[:2])):.2f}",
-                    "X-Full-Pixel-Um": f"{pixel_size_um(params.film_format, full_long):.2f}",
+                    "X-Pixel-Um": f"{pixel_size_um(params.grain.film_format, max(src.shape[:2])):.2f}",
+                    "X-Full-Pixel-Um": f"{pixel_size_um(params.grain.film_format, full_long):.2f}",
                 }
                 if export:
-                    headers["Content-Disposition"] = f'attachment; filename="{SESSION.name}_gold200.{ext}"'
+                    headers["Content-Disposition"] = f'attachment; filename="{SESSION.name}_gold200_xa2.{ext}"'
                 return self._send(200, body, CONTENT_TYPES[fmt], headers)
             self._error(404, "not found")
         except Exception as e:  # report to the page instead of dropping the connection

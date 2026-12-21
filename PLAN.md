@@ -18,7 +18,13 @@
 8. Fast renderer: the analytic/Gaussian method (Zhang 2023 style) matched to the Monte Carlo output by NPS.
 9. Calibration: fit grain radius, size distribution and density per layer until the NPS and granularity-vs-density curves match the reference scans, then check the PGI-equivalent against 44.
 10. Validation: A/B blind tests (real scan vs engine) and numeric error on NPS, histograms and colour correlation.
-11. Later (out of scope now): GPU shader port and other stocks via a parameter file.
+11. Later: GPU shader port and other stocks via a parameter file.
+
+## Added 2026-12-21: full Gold 200 + Olympus XA2 look
+A first datasheet-based pass of the other stages is in. It covers spectral colour response, characteristic curves, dyes and masking, halation, lab scan inversion, and the XA2 lens (vignetting, softness, distortion, lateral colour, flare). Calibration targets to add alongside step 9:
+- Colour: shoot a colour checker on Gold 200 with an XA2, lab scan it, and fit the ASSUMPTION values (masking residual, inter-layer strength, scanner bands, look offsets).
+- Lens: photograph a flat evenly lit wall with the XA2 at known light levels for vignetting, and a star or edge chart for corner softness.
+- Halation: shoot a point light at night.
 
 ## Time estimates
 - Steps 1–2: about 2 hours. Steps 4–7: 2–3 sessions. Steps 8–9: 2–3 sessions. Step 3 depends on getting film shot and scanned.

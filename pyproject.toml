@@ -5,19 +5,21 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "grain-engine"
 version = "0.0.1"
-description = "Physically based film grain engine. First target: Kodak Gold 200."
+description = "Physically based film emulation. First target: Kodak Gold 200 through an Olympus XA2."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["numpy>=1.26", "scipy>=1.11", "pillow>=10"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+# only needed to rebuild src/grain_engine/data/spectral.npz (tools/build_spectral_lut.py)
+tools = ["colour-science>=0.4"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-grain_engine = ["ui/*.html"]
+grain_engine = ["ui/*.html", "data/*.npz"]
 
 [project.scripts]
 grain-engine = "grain_engine.app:main"
